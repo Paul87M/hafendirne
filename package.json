@@ -1,7 +1,7 @@
 {
   "name": "hafendirne",
-  "version": "1.1.0",
-  "description": "Multiplayer-Würfelspiel Hafendirne mit Tischen, Live-Würfeln und Socket.io",
+  "version": "1.2.0",
+  "description": "Multiplayer-Würfelspiel Hafendirne mit Tischen, Live-Würfeln, Regeln und Socket.io",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
