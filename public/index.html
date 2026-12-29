@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hafendirne – Das Würfelspiel</title>
+  <style>
+    :root {
+      --bg: #0f1720;
+      --panel: #1a2632;
+      --felt: #164032;
+      --accent: #e6a93c;
+      --accent-hover: #f2bc57;
+      --text: #f0f4f8;
+      --muted: #94a3b8;
+      --danger: #e05a47;
+      --success: #45b37c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; min-height: 100vh; }
+    .container { width: 100%; max-width: 820px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    h1, h2, h3 { margin-top: 0; color: var(--accent); }
+    .card { background: var(--panel); border-radius: 16px; padding: 20px; margin-bottom: 16px; box-shadow: 0 10px 28px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.06); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #0b1219; color: white; font-size: 1rem; flex: 1; min-width: 150px; }
+    button { padding: 10px 18px; border-radius: 8px; border: none; background: var(--accent); color: #111; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: 0.15s; }
+    button:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--danger); color: white; }
+
+    /* Tisch-Liste */
+    .table-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-radius: 10px; background: rgba(0,0,0,0.25); margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.06); }
+    .table-meta { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    /* Spieltisch (Filz) */
+    .felt-table { background: radial-gradient(circle at center, #1e5744 0%, var(--felt) 100%); border: 6px solid #5a3a22; border-radius: 18px; padding: 20px; box-shadow: inset 0 4px 18px rgba(0,0,0,0.5); margin-bottom: 16px; }
+    .pot-banner { font-size: 1.4rem; font-weight: 800; color: var(--accent); text-align: center; padding: 10px; background: rgba(0,0,0,0.28); border-radius: 10px; margin-bottom: 14px; }
+    .turn-banner { text-align: center; font-size: 1.05rem; margin-bottom: 12px; padding: 8px 12px; background: rgba(0,0,0,0.22); border-radius: 8px; }
+
+    /* Würfel mit echten Augen (Pips) */
+    .dice-section { margin: 12px 0; text-align: center; }
+    .dice-section small { color: rgba(255,255,255,0.75); display: block; margin-bottom: 8px; }
+    .dice-area { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; min-height: 76px; align-items: center; }
+    .die {
+      width: 68px; height: 68px; border-radius: 14px; background: linear-gradient(145deg, #ffffff, #e6e6e6);
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+      padding: 8px; gap: 2px; cursor: pointer; user-select: none;
+      border: 4px solid transparent; box-shadow: 0 6px 14px rgba(0,0,0,0.45);
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .die.readonly { cursor: default; }
+    .die.selected { border-color: var(--accent); background: #fef3c7; transform: translateY(-6px); }
+    .die.kept { background: #cbd5e1; border-color: var(--success); cursor: default; }
+    .pip { width: 12px; height: 12px; border-radius: 50%; background: #1e293b; align-self: center; justify-self: center; opacity: 0; }
+    .pip.on { opacity: 1; }
+
+    /* Roll-Animation */
+    @keyframes diceRoll {
+      0%   { transform: rotate(0deg) scale(1); }
+      20%  { transform: rotate(-18deg) scale(1.08); }
+      40%  { transform: rotate(16deg) scale(0.95); }
+      60%  { transform: rotate(-12deg) scale(1.05); }
+      80%  { transform: rotate(8deg) scale(0.98); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .die.rolling { animation: diceRoll 0.55s ease-out; }
+
+    /* Spieler-Liste */
+    .player-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 8px; background: rgba(0,0,0,0.22); margin-bottom: 8px; }
+    .player-row.active { border: 2px solid var(--accent); background: rgba(230, 169, 60, 0.12); }
+    .badge { background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 99px; font-size: 0.85rem; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--danger); color: white; padding: 10px 20px; border-radius: 8px; font-weight: 600; display: none; z-index: 100; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1 style="margin:0;">⚓ Hafendirne</h1>
+      <div id="userBadge" class="badge hidden"></div>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="loginCard" class="card">
+      <h2>Anmelden / Registrieren</h2>
+      <p style="color:var(--muted); margin-top:0;">Neuer Name? Du bekommst automatisch <strong>50 Dublonen</strong> Startkapital.</p>
+      <div class="row">
+        <input id="username" placeholder="Dein Piratenname" />
+        <input id="password" type="password" placeholder="Passwort" />
+        <button onclick="login()">An Bord gehen</button>
+      </div>
+      <p id="authError" style="color:var(--danger); margin-bottom:0;"></p>
+    </div>
+
+    <!-- LOBBY / TISCHAUSWAHL -->
+    <div id="lobbyCard" class="card hidden">
+      <h2>Wähle einen Tisch</h2>
+      <div class="row" style="margin-bottom:16px;">
+        <input id="newTableName" placeholder="Neuer Tischname (z. B. Kapitänskajüte)" />
+        <button onclick="createTable()">+ Tisch erstellen</button>
+      </div>
+      <div id="tablesList"></div>
+    </div>
+
+    <!-- SPIELTISCH -->
+    <div id="gameArea" class="hidden">
+      <div class="header" style="margin-bottom:10px;">
+        <h2 id="tableTitle" style="margin:0;">Tisch</h2>
+        <button class="secondary" onclick="leaveTable()">← Zur Lobby</button>
+      </div>
+
+      <div class="felt-table">
+        <div class="pot-banner">💰 Pot: <span id="potAmount">0</span> Dublonen</div>
+        <div id="turnBanner" class="turn-banner">Warte auf Rundenstart …</div>
+
+        <div class="dice-section">
+          <small>Beiseitegelegte Würfel</small>
+          <div id="keptDice" class="dice-area"></div>
+        </div>
+
+        <div class="dice-section">
+          <small id="currentDiceLabel">Aktueller Wurf</small>
+          <div id="currentDice" class="dice-area"></div>
+        </div>
+
+        <div class="row" style="justify-content:center; margin-top:16px;">
+          <button id="startBtn" onclick="startRound()">Neue Runde starten (Einsatz: 2)</button>
+          <button id="rollBtn" class="hidden" onclick="roll()">🎲 Würfeln</button>
+          <button id="keepBtn" class="secondary hidden" onclick="keepSelected()">✔ Auswahl sichern</button>
+        </div>
+      </div>
+
+      <!-- ERGEBNIS -->
+      <div id="resultCard" class="card hidden">
+        <h3>Runden-Auswertung</h3>
+        <div id="resultMessages"></div>
+      </div>
+
+      <!-- MITSPIELER AM TISCH -->
+      <div class="card">
+        <h3>Besatzung am Tisch</h3>
+        <div id="playersList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let me = null;
+    let selectedIndices = new Set();
+    let lastRollSeq = 0;
+
+    const PIP_MAP = {
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8],
+    };
+
+    function createDieElement(value, classes = '', animate = false) {
+      const el = document.createElement('div');
+      el.className = 'die ' + classes + (animate ? ' rolling' : '');
+      const onPips = PIP_MAP[value] || [];
+      for (let i = 0; i < 9; i++) {
+        const pip = document.createElement('div');
+        pip.className = 'pip' + (onPips.includes(i) ? ' on' : '');
+        el.appendChild(pip);
+      }
+      return el;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 3200);
+    }
+
+    function login() {
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+      socket.emit('login', { username, password });
+    }
+
+    function createTable() {
+      const input = document.getElementById('newTableName');
+      socket.emit('createTable', input.value);
+      input.value = '';
+    }
+
+    function joinTable(id) {
+      socket.emit('joinTable', id);
+    }
+
+    function leaveTable() {
+      socket.emit('leaveTable');
+    }
+
+    function startRound() { socket.emit('startRound'); }
+    function roll() { socket.emit('roll'); }
+    function keepSelected() {
+      if (selectedIndices.size === 0) return showToast('Wähle mind. 1 Würfel aus!');
+      socket.emit('keepDice', Array.from(selectedIndices));
+      selectedIndices.clear();
+    }
+
+    socket.on('authError', (msg) => document.getElementById('authError').textContent = msg);
+    socket.on('toast', showToast);
+
+    socket.on('loginSuccess', ({ username, balance }) => {
+      me = username;
+      document.getElementById('loginCard').classList.add('hidden');
+      document.getElementById('lobbyCard').classList.remove('hidden');
+      const badge = document.getElementById('userBadge');
+      badge.textContent = `${username} · 🪙 ${balance}`;
+      badge.classList.remove('hidden');
+    });
+
+    socket.on('tableCreated', (tableId) => {
+      joinTable(tableId);
+    });
+
+    socket.on('tablesList', (list) => {
+      const container = document.getElementById('tablesList');
+      if (!list.length) {
+        container.innerHTML = '<p style="color:var(--muted);">Noch keine Tische vorhanden.</p>';
+        return;
+      }
+      container.innerHTML = '';
+      list.forEach((t) => {
+        const div = document.createElement('div');
+        div.className = 'table-item';
+        const status = t.phase === 'playing' ? 'Runde läuft' : 'Offen';
+        div.innerHTML = `
+          <div>
+            <strong>${t.name}</strong>
+            <div class="table-meta">Spieler: ${t.playerCount} · Pot: ${t.pot} · ${status}</div>
+          </div>
+          <button onclick="joinTable('${t.id}')">Beitreten</button>
+        `;
+        container.appendChild(div);
+      });
+    });
+
+    socket.on('joinedTable', ({ tableName }) => {
+      document.getElementById('lobbyCard').classList.add('hidden');
+      document.getElementById('gameArea').classList.remove('hidden');
+      document.getElementById('tableTitle').textContent = tableName;
+      lastRollSeq = 0;
+    });
+
+    socket.on('leftTable', ({ balance }) => {
+      document.getElementById('gameArea').classList.add('hidden');
+      document.getElementById('lobbyCard').classList.remove('hidden');
+      document.getElementById('userBadge').textContent = `${me} · 🪙 ${balance}`;
+    });
+
+    socket.on('gameState', (state) => {
+      document.getElementById('potAmount').textContent = state.pot;
+      const myData = state.players.find((p) => p.username === me);
+      if (myData) {
+        document.getElementById('userBadge').textContent = `${me} · 🪙 ${myData.balance}`;
+      }
+
+      // Spielerliste aktualisieren
+      const list = document.getElementById('playersList');
+      list.innerHTML = '';
+      state.players.forEach((p, idx) => {
+        const isActive = state.phase === 'playing' && idx === state.turnIndex;
+        const row = document.createElement('div');
+        row.className = 'player-row' + (isActive ? ' active' : '');
+        const handText = p.hand ? ` · <strong>${p.hand.name}</strong>` : (p.kept.length ? ` · Gelegt: [${p.kept.join(', ')}]` : '');
+        row.innerHTML = `
+          <div>
+            <strong>${p.username}</strong> ${p.username === me ? '<span class="badge">Du</span>' : ''}
+            <span style="color:var(--muted); font-size:0.9rem;">${handText}</span>
+          </div>
+          <div class="badge">🪙 ${p.balance}</div>
+        `;
+        list.appendChild(row);
+      });
+
+      const activePlayer = state.players[state.turnIndex];
+      const isMyTurn = state.phase === 'playing' && activePlayer && activePlayer.username === me;
+      const shouldAnimate = state.rollSeq !== lastRollSeq;
+      lastRollSeq = state.rollSeq;
+
+      const banner = document.getElementById('turnBanner');
+      const startBtn = document.getElementById('startBtn');
+      const rollBtn = document.getElementById('rollBtn');
+      const keepBtn = document.getElementById('keepBtn');
+      const keptEl = document.getElementById('keptDice');
+      const curEl = document.getElementById('currentDice');
+      const curLabel = document.getElementById('currentDiceLabel');
+
+      keptEl.innerHTML = '';
+      curEl.innerHTML = '';
+
+      if (state.phase === 'playing' && activePlayer) {
+        startBtn.classList.add('hidden');
+        banner.innerHTML = isMyTurn
+          ? `🎯 <strong>Du bist dran!</strong> (Noch ${activePlayer.rollsLeft} Würfe)`
+          : `👀 <strong>${activePlayer.username}</strong> würfelt gerade … (Noch ${activePlayer.rollsLeft} Würfe)`;
+
+        activePlayer.kept.forEach((v) => {
+          keptEl.appendChild(createDieElement(v, 'kept'));
+        });
+
+        curLabel.textContent = isMyTurn
+          ? 'Aktueller Wurf (klicke mind. 1 Würfel an)'
+          : `Live-Wurf von ${activePlayer.username}`;
+
+        activePlayer.currentRoll.forEach((v, i) => {
+          const classes = isMyTurn
+            ? (selectedIndices.has(i) ? 'selected' : '')
+            : 'readonly';
+          const die = createDieElement(v, classes, shouldAnimate);
+          if (isMyTurn) {
+            die.onclick = () => {
+              if (selectedIndices.has(i)) selectedIndices.delete(i);
+              else selectedIndices.add(i);
+              die.classList.toggle('selected');
+            };
+          }
+          curEl.appendChild(die);
+        });
+
+        if (isMyTurn) {
+          rollBtn.classList.remove('hidden');
+          keepBtn.classList.remove('hidden');
+          rollBtn.disabled = activePlayer.currentRoll.length > 0 || activePlayer.rollsLeft <= 0;
+          keepBtn.disabled = activePlayer.currentRoll.length === 0;
+        } else {
+          rollBtn.classList.add('hidden');
+          keepBtn.classList.add('hidden');
+          selectedIndices.clear();
+        }
+      } else {
+        startBtn.classList.remove('hidden');
+        rollBtn.classList.add('hidden');
+        keepBtn.classList.add('hidden');
+        selectedIndices.clear();
+        banner.textContent = state.phase === 'result'
+          ? 'Runde beendet! Bereit für die nächste Runde?'
+          : `Warte auf Rundenstart (${state.players.length} Spieler am Tisch)`;
+      }
+
+      const resCard = document.getElementById('resultCard');
+      if (state.phase === 'result' && state.lastResult) {
+        resCard.classList.remove('hidden');
+        document.getElementById('resultMessages').innerHTML = state.lastResult.messages.map(m => `<p>${m}</p>`).join('');
+      } else {
+        resCard.classList.add('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
